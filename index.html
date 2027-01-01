@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Academy Toolkit</title>
+<style>
+:root{color-scheme:light;--bg:#f4f4f8;--card:#fff;--ink:#202131;--muted:#656679;--border:#dedee8;--accent:#6744bc;--tint:#efe9ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:#242036;color:white;padding:28px max(20px,calc((100vw - 1120px)/2));}h1{font-size:clamp(24px,4vw,36px);line-height:1.15;margin:0 0 7px}header p{margin:0;color:#e3def2}
+main{max-width:1160px;margin:auto;padding:24px 20px 60px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+button,.button{font:inherit;font-weight:650;cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:9px 13px;background:white;color:var(--ink);text-decoration:none}
+button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:white;border-color:var(--accent)}button.danger{color:#9e3343}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #aa91ed;outline-offset:2px}
+.layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 4px 18px #25203808}
+h2{font-size:21px;margin:0 0 12px}h3{font-size:17px;margin:0}label{display:block;font-weight:600;font-size:14px;margin:10px 0 5px}
+input:not([type=radio]),textarea{width:100%;border:1px solid var(--border);border-radius:8px;padding:9px 10px;font:inherit;color:var(--ink);background:white}textarea{min-height:75px;resize:vertical}
+.section-title,.head,.option{display:flex;align-items:center;justify-content:space-between;gap:8px}.section-title{margin:24px 0 10px}.item{border:1px solid var(--border);padding:14px;border-radius:12px;margin:10px 0}.option{align-items:end}.option .answer{flex:1;min-width:0}.option .points{width:68px;flex-shrink:0}.option button{padding:9px}.small{font-size:13px;color:var(--muted)}.note{padding:11px 13px;border-radius:8px;background:var(--tint);color:#40306c;font-size:14px}.status{min-height:24px;color:var(--muted);font-size:14px}.error{color:#9e3343}.preview{position:sticky;top:15px}.question{padding:15px 0;border-bottom:1px solid var(--border)}.choice{display:flex;gap:10px;align-items:flex-start;font-weight:400;padding:9px 11px;border:1px solid var(--border);border-radius:8px;cursor:pointer}.choice:has(input:checked){background:var(--tint);border-color:var(--accent)}.choice input{margin-top:5px}.result{margin-top:16px;background:var(--tint);border-radius:10px;padding:16px}.result p{margin:8px 0}.progress{height:8px;background:#d9c9fa;border-radius:10px;overflow:hidden}.progress span{height:100%;display:block;background:var(--accent)}footer{margin-top:24px;color:var(--muted);font-size:13px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.preview{position:static}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<header><h1>Open Academy Toolkit</h1><p>Build and share a scored learner diagnostic. No account or server required.</p></header>
+<main>
+<div class="actions">
+<button class="primary" id="export-quiz">Download learner quiz</button><button id="export-json">Export editable JSON</button><button id="import-json">Import JSON</button><button id="reset">Reset to example</button><input id="file" type="file" accept=".json,application/json" hidden>
+</div>
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<div class="layout">
+<section class="panel" aria-labelledby="editor-heading"><h2 id="editor-heading">Quiz editor</h2>
+<label for="quiz-title">Title</label><input id="quiz-title" maxlength="120">
+<label for="quiz-intro">Introduction</label><textarea id="quiz-intro" maxlength="1500"></textarea>
+<div class="section-title"><h2>Questions</h2><button id="add-question">+ Add question</button></div>
+<p class="small">Give each answer a score of 0–10. Different scores help distinguish outcomes.</p>
+<div id="questions"></div>
+<div class="section-title"><h2>Result profiles</h2><button id="add-profile">+ Add result</button></div>
+<p class="small">Results use the highest minimum percentage at or below the learner’s score. Include a result starting at 0%.</p>
+<div id="profiles"></div>
+<p class="note">Quiz drafts stay in this browser when local storage is available. Export a JSON backup before switching devices.</p></section>
+<section class="panel preview" aria-labelledby="preview-heading"><div class="head"><h2 id="preview-heading">Learner preview</h2><button id="refresh">Refresh</button></div><div id="preview"></div></section>
+</div><footer>Open-source project · Local-only by design · Not a medical, psychological or professional assessment tool.</footer>
+</main>
+<script src="quiz-core.js"></script>
+<script>
+'use strict';
+const Q=AcademyQuiz, $=id=>document.getElementById(id);
+let draft=structuredClone(Q.sample);
+try{const saved=localStorage.getItem('open-academy-draft-v1');if(saved){const loaded=JSON.parse(saved);if(loaded&&loaded.version===1&&Array.isArray(loaded.questions)&&Array.isArray(loaded.profiles)) draft=loaded;}}catch{}
+function el(tag,props={},...children){const x=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')x.className=v;else if(k.startsWith('on'))x.addEventListener(k.slice(2),v);else if(k==='text')x.textContent=v;else if(k==='value')x.value=v;else x.setAttribute(k,v);}x.append(...children);return x;}
+function status(msg,bad=false){$('status').textContent=msg;$('status').classList.toggle('error',bad);}
+function save(){try{localStorage.setItem('open-academy-draft-v1',JSON.stringify(draft));}catch{}}
+function button(text,handler,cls='',disabled=false){const b=el('button',{type:'button',class:cls,text,onclick:handler});b.disabled=disabled;return b;}
+function field(label,value,onChange,{type='text',max=300}={}){const x=type==='area'?el('textarea',{maxlength:max,value}):el('input',{type,value,...(type==='number'?{min:0,max}: {maxlength:max})});x.addEventListener('input',()=>{onChange(type==='number'?(x.value===''?null:Number(x.value)):x.value);save();});return el('label',{},label,x);}
+function renderEditor(){
+ $('quiz-title').value=draft.title;$('quiz-intro').value=draft.intro;
+ $('questions').replaceChildren();$('profiles').replaceChildren();
+ draft.questions.forEach((q,i)=>{
+  const box=el('div',{class:'item'},el('div',{class:'head'},el('h3',{text:'Question '+(i+1)}),button('Remove',()=>{draft.questions.splice(i,1);changed();},'danger',draft.questions.length===1)),field('Question',q.text,v=>q.text=v));
+  q.options.forEach((o,j)=>box.append(el('div',{class:'option'},el('div',{class:'answer'},field('Answer '+(j+1),o.text,v=>o.text=v,{max:180})),el('div',{class:'points'},field('Score',o.score,v=>o.score=v,{type:'number',max:10})),button('×',()=>{q.options.splice(j,1);changed();},'danger',q.options.length<=2))));
+  box.append(button('+ Add answer',()=>{q.options.push({text:'New answer',score:0});changed();},'',q.options.length>=8));$('questions').append(box);
+ });
+ draft.profiles.forEach((p,i)=>$('profiles').append(el('div',{class:'item'},el('div',{class:'head'},el('h3',{text:'Result '+(i+1)}),button('Remove',()=>{draft.profiles.splice(i,1);changed();},'danger',draft.profiles.length===1)),field('Minimum percentage',p.min,v=>p.min=v,{type:'number',max:100}),field('Title',p.title,v=>p.title=v,{max:100}),field('Recommended next step',p.description,v=>p.description=v,{type:'area',max:1500}))));
+ $('add-question').disabled=draft.questions.length>=30;$('add-profile').disabled=draft.profiles.length>=10;
+}
+function changed(){save();renderEditor();renderPreview();}
+function renderQuiz(container,quiz){
+ container.replaceChildren(el('h3',{text:quiz.title}),el('p',{text:quiz.intro}));
+ const answers=Array(quiz.questions.length).fill(null), result=el('div',{'aria-live':'polite'});
+ quiz.questions.forEach((q,i)=>{
+  const group=el('fieldset',{class:'question',style:'border:0;border-bottom:1px solid var(--border);margin:0;padding:15px 0;min-width:0'},el('legend',{text:(i+1)+'. '+q.text}));
+  q.options.forEach((o,j)=>group.append(el('label',{class:'choice'},el('input',{type:'radio',name:'q'+i,value:j,onchange:()=>{answers[i]=j;result.replaceChildren();}}),o.text)));container.append(group);
+ });
+ container.append(el('div',{style:'margin-top:14px'},button('Show my result',()=>{
+  try{const r=Q.calculate(quiz,answers);result.replaceChildren(el('div',{class:'result'},el('h3',{text:r.profile.title}),el('p',{text:r.percent+'% · readiness score'}),el('div',{class:'progress'},el('span',{style:'width:'+r.percent+'%'})),el('p',{text:r.profile.description})));}catch(e){result.replaceChildren(el('p',{class:'error',text:e.message}));}
+ },'primary')),result);
+}
+function renderPreview(){try{renderQuiz($('preview'),Q.validate(draft));}catch(e){$('preview').replaceChildren(el('p',{class:'error',text:e.message}));}}
+function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+function exportStandalone(q){
+ const encoded=JSON.stringify(q).replace(/</g,'\\u003c');
+ const css=document.querySelector('style').textContent;
+ const js=`const quiz=${encoded};const $=id=>document.getElementById(id);const el=${el.toString()};const button=${button.toString()};const Q={calculate:function(data,answers){let score=0,min=0,max=0;data.questions.forEach((q,i)=>{if(!Number.isInteger(answers[i])||!q.options[answers[i]])throw new Error('Choose an answer for question '+(i+1)+'.');score+=q.options[answers[i]].score;min+=Math.min(...q.options.map(o=>o.score));max+=Math.max(...q.options.map(o=>o.score));});const percent=Math.round(100*(score-min)/(max-min));return {percent,profile:data.profiles.filter(p=>p.min<=percent).at(-1)};}};${renderQuiz.toString()};document.title=quiz.title;renderQuiz($('quiz'),quiz);`;
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learner diagnostic</title><style>'+css+'</style><header><h1>Learner diagnostic</h1></header><main style="max-width:700px"><section class="panel" id="quiz"></section><footer>Generated with Open Academy Toolkit · No answers are sent or stored.</footer></main><script>'+js+'<'+'/script></html>';
+}
+$('quiz-title').addEventListener('input',e=>{draft.title=e.target.value;save();});$('quiz-intro').addEventListener('input',e=>{draft.intro=e.target.value;save();});
+$('add-question').onclick=()=>{draft.questions.push({text:'New question',options:[{text:'First answer',score:0},{text:'Second answer',score:2}]});changed();};
+$('add-profile').onclick=()=>{draft.profiles.push({min:0,title:'New result',description:'Describe a helpful next step.'});changed();};
+$('refresh').onclick=()=>{renderPreview();status('Preview updated.');};
+$('reset').onclick=()=>{if(confirm('Replace the current draft with the example?')){draft=structuredClone(Q.sample);changed();status('Example loaded.');}};
+$('export-json').onclick=()=>{try{download('diagnostic.json',JSON.stringify(Q.validate(draft),null,2),'application/json');status('Editable JSON exported.');}catch(e){status(e.message,true);}};
+$('export-quiz').onclick=()=>{try{download('learner-quiz.html',exportStandalone(Q.validate(draft)),'text/html');status('Standalone learner quiz exported.');}catch(e){status(e.message,true);}};
+$('import-json').onclick=()=>$('file').click();$('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>150000)throw new Error('File is too large (150 KB limit).');const imported=Q.validate(JSON.parse(await f.text()));if(confirm('Replace the current draft with this quiz?')){draft=imported;changed();status('Quiz imported.');}}catch(e){status('Import failed: '+e.message,true);}finally{e.target.value='';}};
+renderEditor();renderPreview();
+</script>
+</body></html>

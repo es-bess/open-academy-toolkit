@@ -1,0 +1,16 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {sample,calculate,validate}=require('./quiz-core.js');
+test('sample passes validation',()=>assert.deepEqual(validate(sample),sample));
+test('lowest result is 0%',()=>{const r=calculate(sample,[0,0,0]);assert.equal(r.percent,0);assert.equal(r.profile.min,0);});
+test('highest result is 100%',()=>{const r=calculate(sample,[2,2,2]);assert.equal(r.percent,100);assert.equal(r.profile.min,67);});
+test('middle result matches threshold',()=>assert.equal(calculate(sample,[1,1,1]).profile.min,34));
+test('incomplete answers rejected',()=>assert.throws(()=>calculate(sample,[0,null,0]),/Choose an answer/));
+test('missing answers rejected',()=>assert.throws(()=>calculate(sample,[0]),/Answer every question/));
+test('out of range answers rejected',()=>assert.throws(()=>calculate(sample,[99,0,0]),/Choose an answer/));
+test('invalid scores rejected',()=>{let q=structuredClone(sample);q.questions[0].options[0].score=11;assert.throws(()=>validate(q),/integer/);});
+test('duplicate thresholds rejected',()=>{let q=structuredClone(sample);q.profiles[1].min=0;assert.throws(()=>validate(q),/unique/);});
+test('all-identical scores rejected',()=>{let q=structuredClone(sample);q.questions.forEach(x=>x.options.forEach(o=>o.score=1));assert.throws(()=>validate(q),/different/);});
+test('nonzero minimum score normalized',()=>{let q=structuredClone(sample);q.questions.forEach(x=>x.options.forEach(o=>o.score+=3));assert.equal(calculate(q,[0,0,0]).percent,0);assert.equal(calculate(q,[2,2,2]).percent,100);});
+test('malformed input rejected',()=>assert.throws(()=>validate({version:1,title:'x',questions:[{}]}),/answers/));
+test('import only retains supported fields',()=>{let q=structuredClone(sample);q.private='secret';assert.equal(validate(q).private,undefined);});
